@@ -25,15 +25,15 @@
 
 ## Hazard models, out of sample 2012-2018
 
-| model | parameters | loglik_full_sample | aic_full_sample | log_loss | brier | auc | top_decile_capture | mean_pd | default_rate | lr_vs_previous | p_lr_vs_previous |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| ratio_scorecard | 3.0000 | -2492.3005 | 4990.6010 | 0.0525 | 0.0101 | 0.7968 | 0.3275 | 0.0102 | 0.0103 | nan | nan |
-| linear | 7.0000 | -2196.1944 | 4406.3888 | 0.0442 | 0.0097 | 0.8947 | 0.6959 | 0.0097 | 0.0103 | nan | nan |
-| nonlinear | 15.0000 | -2132.3177 | 4294.6354 | 0.0428 | 0.0095 | 0.9065 | 0.7135 | 0.0094 | 0.0103 | 127.7533 | 0.0000 |
-| nonlinear_erosion | 18.0000 | -2127.6562 | 4291.3124 | 0.0428 | 0.0095 | 0.9068 | 0.7135 | 0.0093 | 0.0103 | 9.3230 | 0.0253 |
-| nonlinear_erosion_maturity | 21.0000 | -2118.0072 | 4278.0143 | 0.0429 | 0.0095 | 0.9038 | 0.7135 | 0.0095 | 0.0103 | 19.2981 | 0.0002 |
-| nonlinear_erosion_maturity_zombie | 22.0000 | -2117.0929 | 4278.1859 | 0.0429 | 0.0095 | 0.9049 | 0.7193 | 0.0096 | 0.0103 | 1.8284 | 0.1763 |
-| gradient_boosting | nan | nan | nan | 0.0428 | 0.0094 | 0.8988 | 0.6842 | 0.0091 | 0.0103 | nan | nan |
+| model | parameters | loglik_full_sample | aic_full_sample | log_loss | brier | auc | top_decile_capture | mean_pd | default_rate | auc_lo | auc_hi | d_auc_vs_linear_lo | d_auc_vs_linear_hi | share_auc_above_linear | share_log_loss_below_linear | lr_vs_previous | p_lr_vs_previous | wald_firm_cluster_vs_previous | p_wald_firm_cluster_vs_previous |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ratio_scorecard | 3.0000 | -2492.3005 | 4990.6010 | 0.0525 | 0.0101 | 0.7968 | 0.3275 | 0.0102 | 0.0103 | 0.7755 | 0.8195 | -0.1232 | -0.0708 | 0.0000 | 0.0000 | nan | nan | nan | nan |
+| linear | 7.0000 | -2196.1944 | 4406.3888 | 0.0442 | 0.0097 | 0.8947 | 0.6959 | 0.0097 | 0.0103 | 0.8763 | 0.9137 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | nan | nan | nan | nan |
+| nonlinear | 15.0000 | -2132.3177 | 4294.6354 | 0.0428 | 0.0095 | 0.9065 | 0.7135 | 0.0094 | 0.0103 | 0.8908 | 0.9232 | 0.0032 | 0.0207 | 0.9900 | 1.0000 | 127.7533 | 0.0000 | 134.6278 | 0.0000 |
+| nonlinear_erosion | 18.0000 | -2127.6562 | 4291.3124 | 0.0428 | 0.0095 | 0.9068 | 0.7135 | 0.0093 | 0.0103 | 0.8915 | 0.9227 | 0.0034 | 0.0212 | 0.9900 | 1.0000 | 9.3230 | 0.0253 | 8.5371 | 0.0361 |
+| nonlinear_erosion_maturity | 21.0000 | -2118.0072 | 4278.0143 | 0.0429 | 0.0095 | 0.9038 | 0.7135 | 0.0095 | 0.0103 | 0.8866 | 0.9203 | 0.0004 | 0.0192 | 0.9560 | 1.0000 | 19.2981 | 0.0002 | 25.0102 | 0.0000 |
+| nonlinear_erosion_maturity_zombie | 22.0000 | -2117.0929 | 4278.1859 | 0.0429 | 0.0095 | 0.9049 | 0.7193 | 0.0096 | 0.0103 | 0.8887 | 0.9211 | 0.0008 | 0.0199 | 0.9640 | 1.0000 | 1.8284 | 0.1763 | 1.6023 | 0.2056 |
+| gradient_boosting | nan | nan | nan | 0.0428 | 0.0094 | 0.8988 | 0.6842 | 0.0091 | 0.0103 | 0.8791 | 0.9181 | -0.0151 | 0.0241 | 0.6380 | 0.9500 | nan | nan | nan | nan |
 
 ## Thresholds
 
@@ -42,16 +42,29 @@
 | market_leverage | above | 0.4508 | 0.0254 | 0.6325 | 2.3943 | 5.9874 | 17.7839 | 0.3000 |
 | cash_flow_coverage | below | -0.2738 | -0.5692 | 0.3560 | -2.8878 | -0.7445 | 25.0004 | 0.1500 |
 
+## Firm-clustered Wald tests of nested blocks, with and without year fixed effects
+
+| test | year_effects | wald | dof | p |
+|---|---|---|---|---|
+| splines vs linear | False | 134.6278 | 8 | 0.0000 |
+| + erosion | False | 8.5371 | 3 | 0.0361 |
+| + maturity | False | 25.0102 | 3 | 0.0000 |
+| + zombie | False | 1.6023 | 1 | 0.2056 |
+| splines vs linear | True | 139.9607 | 8 | 0.0000 |
+| + erosion | True | 10.2706 | 3 | 0.0164 |
+| + maturity | True | 27.6175 | 3 | 0.0000 |
+| + zombie | True | 0.4072 | 1 | 0.5234 |
+
 ## Erosion, maturity and zombie effects
 
 | term | coef | se_firm_cluster | z | p | odds_ratio |
 |---|---|---|---|---|---|
 | coverage_change_3y | -0.0500 | 0.1015 | -0.4923 | 0.6225 | 0.9513 |
-| loss_years_3y | 0.1004 | 0.0813 | 1.2351 | 0.2168 | 1.1056 |
-| equity_drawdown_3y | 0.2265 | 0.1510 | 1.5000 | 0.1336 | 1.2542 |
-| short_term_share | 0.7309 | 0.5281 | 1.3839 | 0.1664 | 2.0770 |
-| quick_gap | 1.1574 | 0.2411 | 4.7997 | 0.0000 | 3.1816 |
-| short_term_share:market_leverage | -0.9050 | 0.6855 | -1.3201 | 0.1868 | 0.4045 |
+| loss_years_3y | 0.1004 | 0.0813 | 1.2352 | 0.2168 | 1.1056 |
+| equity_drawdown_3y | 0.2265 | 0.1510 | 1.5001 | 0.1336 | 1.2542 |
+| short_term_share | 0.7309 | 0.5281 | 1.3840 | 0.1664 | 2.0770 |
+| quick_gap | 1.1574 | 0.2411 | 4.7999 | 0.0000 | 3.1816 |
+| short_term_share:market_leverage | -0.9050 | 0.6855 | -1.3202 | 0.1868 | 0.4045 |
 | zombie | 0.2119 | 0.1674 | 1.2658 | 0.2056 | 1.2361 |
 | default_rate_zombie | 0.0272 | nan | nan | nan | nan |
 | default_rate_non_zombie | 0.0083 | nan | nan | nan | nan |

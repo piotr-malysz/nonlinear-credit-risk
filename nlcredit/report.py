@@ -96,6 +96,7 @@ def write_summary(out: Path) -> Path:
         ("data_repair.csv", "Data repair"),
         ("model_comparison.csv", "Hazard models, out of sample 2012-2018"),
         ("thresholds.csv", "Thresholds"),
+        ("nested_tests.csv", "Firm-clustered Wald tests of nested blocks, with and without year fixed effects"),
         ("effects.csv", "Erosion, maturity and zombie effects"),
         ("simulation_leverage.csv", "Simulation: leverage"),
         ("simulation_short_term_share.csv", "Simulation: short-term funding"),

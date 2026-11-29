@@ -50,3 +50,20 @@ def test_cluster_robust_fit_runs():
     df = _panel(n=8000, seed=2)
     f = hazard.fit(df, hazard.LINEAR, cluster=True)
     assert np.all(np.isfinite(f.result.bse))
+
+
+def test_full_rank_spline_matches_patsy_cr():
+    df = _panel()
+    a = hazard.fit(df, "ncs(market_leverage, df=4) + cash_flow_coverage", cluster=False)
+    b = hazard.fit(df, "cr(market_leverage, df=4) + cash_flow_coverage", cluster=False)
+    assert np.linalg.matrix_rank(a.result.model.exog) == a.result.model.exog.shape[1]
+    assert np.isclose(a.loglik, b.loglik, atol=1e-6)
+
+
+def test_linearity_wald_detects_kink_and_not_straight_line():
+    kinked = hazard.fit(_panel(), hazard.SPECS["nonlinear"])
+    assert hazard.wald(kinked.result, hazard._linearity_restrictions(kinked, _panel()))[2] < 0.01
+    straight = _panel(threshold=2.0, seed=3)
+    f = hazard.fit(straight, hazard.SPECS["nonlinear"])
+    W, dof, p = hazard.wald(f.result, hazard._linearity_restrictions(f, straight))
+    assert dof == 8 and W >= 0 and p > 0.01

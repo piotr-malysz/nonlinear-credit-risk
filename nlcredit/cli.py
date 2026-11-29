@@ -35,7 +35,8 @@ def cmd_download(args) -> None:
 def cmd_empirical(args) -> None:
     out = Path(args.out)
     s = _sample(args)
-    hazard.compare(s, args.last_train_year).to_csv(out / "model_comparison.csv", index=False)
+    hazard.compare(s, args.last_train_year, reps=args.boot_scores).to_csv(out / "model_comparison.csv", index=False)
+    pd.concat([hazard.nested_tests(s), hazard.nested_tests(s, year_effects=True)]).to_csv(out / "nested_tests.csv", index=False)
     _log("model comparison done")
     thresholds, profiles = hazard.threshold_table(s, args.boot, log=_log)
     thresholds.to_csv(out / "thresholds.csv", index=False)
@@ -73,6 +74,7 @@ def main(argv=None) -> None:
     p = sub.add_parser("empirical")
     p.add_argument("--boot", type=int, default=100)
     p.add_argument("--last-train-year", type=int, default=2011)
+    p.add_argument("--boot-scores", type=int, default=500, help="firm-block bootstrap draws for out-of-sample score intervals")
     p.set_defaults(func=cmd_empirical)
     p = sub.add_parser("simulate")
     p.add_argument("--paths", type=int, default=20000)

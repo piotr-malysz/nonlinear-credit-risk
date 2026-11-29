@@ -7,13 +7,30 @@ import numpy as np
 import pandas as pd
 import statsmodels.api as sm
 import statsmodels.formula.api as smf
+from patsy import stateful_transform
+from patsy.mgcv_cubic_splines import CR
 from scipy import stats
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.metrics import roc_auc_score
 
+
+class _CRFullRank(CR):
+    """Natural cubic regression spline without its first column.
+
+    The full basis sums to one, so next to the intercept one column is redundant and the design matrix is rank
+    deficient. Dropping it spans the same functions (identical fits) with a full-rank design, which keeps the
+    clustered covariance and the Wald tests well defined."""
+
+    def transform(self, *args, **kwargs):
+        out = super().transform(*args, **kwargs)
+        return out.iloc[:, 1:] if isinstance(out, pd.DataFrame) else np.asarray(out)[:, 1:]
+
+
+ncs = stateful_transform(_CRFullRank)
+
 TARGET = "default_next_year"
 LINEAR = "market_leverage + cash_flow_coverage + roa + working_capital + log_size + market_to_book"
-SPLINES = "cr(market_leverage, df=4) + cr(cash_flow_coverage, df=4) + cr(roa, df=4) + cr(working_capital, df=4) + log_size + market_to_book"
+SPLINES = "ncs(market_leverage, df=4) + ncs(cash_flow_coverage, df=4) + ncs(roa, df=4) + ncs(working_capital, df=4) + log_size + market_to_book"
 EROSION = "coverage_change_3y + loss_years_3y + equity_drawdown_3y"
 MATURITY = "short_term_share + quick_gap + short_term_share:market_leverage"
 
@@ -98,19 +115,24 @@ def boosting(train: pd.DataFrame, seed: int = 0) -> HistGradientBoostingClassifi
     return clf.fit(train[BOOSTING_FEATURES].to_numpy(), train[TARGET].to_numpy())
 
 
-def compare(df: pd.DataFrame, last_train_year: int = 2011) -> pd.DataFrame:
+def compare(df: pd.DataFrame, last_train_year: int = 2011, reps: int = 500) -> pd.DataFrame:
     train, test = split(df, last_train_year)
     y = test[TARGET].to_numpy(float)
     rows = []
     full = {}
+    preds = {}
     for name, formula in SPECS.items():
         f_train = fit(train, formula, name, cluster=False)
         f_full = fit(df, formula, name, cluster=False)
         full[name] = f_full
-        rows.append({"model": name, "parameters": f_full.k, "loglik_full_sample": f_full.loglik, "aic_full_sample": f_full.result.aic, **scores(y, f_train.predict(test))})
+        preds[name] = f_train.predict(test)
+        rows.append({"model": name, "parameters": f_full.k, "loglik_full_sample": f_full.loglik, "aic_full_sample": f_full.result.aic, **scores(y, preds[name])})
     clf = boosting(train)
-    rows.append({"model": "gradient_boosting", "parameters": np.nan, "loglik_full_sample": np.nan, "aic_full_sample": np.nan, **scores(y, clf.predict_proba(test[BOOSTING_FEATURES].to_numpy())[:, 1])})
+    preds["gradient_boosting"] = clf.predict_proba(test[BOOSTING_FEATURES].to_numpy())[:, 1]
+    rows.append({"model": "gradient_boosting", "parameters": np.nan, "loglik_full_sample": np.nan, "aic_full_sample": np.nan, **scores(y, preds["gradient_boosting"])})
     table = pd.DataFrame(rows)
+    if reps:
+        table = table.merge(_block_bootstrap_scores(test, preds, "linear", reps), on="model", how="left")
     nested = [("linear", "nonlinear"), ("nonlinear", "nonlinear_erosion"), ("nonlinear_erosion", "nonlinear_erosion_maturity"), ("nonlinear_erosion_maturity", "nonlinear_erosion_maturity_zombie")]
     table["lr_vs_previous"] = np.nan
     table["p_lr_vs_previous"] = np.nan
@@ -119,7 +141,97 @@ def compare(df: pd.DataFrame, last_train_year: int = 2011) -> pd.DataFrame:
         dof = full[big].k - full[small].k
         table.loc[table.model == big, "lr_vs_previous"] = lr
         table.loc[table.model == big, "p_lr_vs_previous"] = stats.chi2.sf(lr, dof)
+    wald_tests = nested_tests(df)
+    table["wald_firm_cluster_vs_previous"] = np.nan
+    table["p_wald_firm_cluster_vs_previous"] = np.nan
+    for (_, big), (_, w) in zip(nested, wald_tests.iterrows()):
+        table.loc[table.model == big, "wald_firm_cluster_vs_previous"] = w.wald
+        table.loc[table.model == big, "p_wald_firm_cluster_vs_previous"] = w.p
     return table
+
+
+def wald(result, R: np.ndarray) -> tuple[float, int, float]:
+    """Wald test of R b = 0 with the covariance of the fit (firm-clustered when the fit is clustered)."""
+    b = np.asarray(result.params, float)
+    V = np.asarray(result.cov_params(), float)
+    r = R @ b
+    W = float(r @ np.linalg.pinv(R @ V @ R.T) @ r)
+    dof = int(np.linalg.matrix_rank(R))
+    return W, dof, float(stats.chi2.sf(W, dof))
+
+
+def _selector(names: list[str], terms: list[str]) -> np.ndarray:
+    rows = [i for i, n in enumerate(names) if n in terms]
+    R = np.zeros((len(rows), len(names)))
+    R[np.arange(len(rows)), rows] = 1.0
+    return R
+
+
+def _linearity_restrictions(f: Fitted, df: pd.DataFrame) -> np.ndarray:
+    """Restrictions under which every spline term reduces to a straight line in its variable.
+
+    The spline basis B and the intercept span the linear function: B c = x + const. The spline is linear when its
+    coefficients are proportional to c; R holds the directions orthogonal to c, so R b = 0 is the linear model."""
+    names = list(f.result.params.index)
+    X = f.result.model.exog
+    rows = []
+    for v in ("market_leverage", "cash_flow_coverage", "roa", "working_capital"):
+        idx = [i for i, n in enumerate(names) if n.startswith(f"ncs({v},")]
+        B = X[:, idx]
+        c = np.linalg.lstsq(np.column_stack([B, np.ones(len(B))]), df[v].to_numpy(float), rcond=None)[0][:-1]
+        keep = c[:, None] / np.linalg.norm(c)
+        comp = np.linalg.svd(np.eye(len(idx)) - keep @ keep.T)[0][:, : len(idx) - 1]
+        for col in comp.T:
+            row = np.zeros(len(names))
+            row[idx] = col
+            rows.append(row)
+    return np.array(rows)
+
+
+def nested_tests(df: pd.DataFrame, year_effects: bool = False) -> pd.DataFrame:
+    """Firm-clustered Wald tests for each block, optionally with year fixed effects in every model."""
+    extra = " + C(year)" if year_effects else ""
+    rows = []
+    big = fit(df, SPECS["nonlinear"] + extra)
+    W, dof, p = wald(big.result, _linearity_restrictions(big, df))
+    rows.append({"test": "splines vs linear", "year_effects": year_effects, "wald": W, "dof": dof, "p": p})
+    blocks = [("erosion", "nonlinear_erosion", EROSION), ("maturity", "nonlinear_erosion_maturity", MATURITY), ("zombie", "nonlinear_erosion_maturity_zombie", "zombie")]
+    for label, spec, terms in blocks:
+        f = fit(df, SPECS[spec] + extra)
+        names = list(f.result.params.index)
+        W, dof, p = wald(f.result, _selector(names, [t.strip() for t in terms.split("+")]))
+        rows.append({"test": f"+ {label}", "year_effects": year_effects, "wald": W, "dof": dof, "p": p})
+    return pd.DataFrame(rows)
+
+
+def _block_bootstrap_scores(test: pd.DataFrame, preds: dict[str, np.ndarray], reference: str, reps: int, seed: int = 0) -> pd.DataFrame:
+    """Firm-block bootstrap of out-of-sample AUC and log loss, and of their differences to the reference model."""
+    rng = np.random.default_rng(seed)
+    y = test[TARGET].to_numpy(float)
+    by_firm = list(test.groupby("firm").indices.values())
+    draws = {m: [] for m in preds}
+    for _ in range(reps):
+        idx = np.concatenate([by_firm[i] for i in rng.integers(0, len(by_firm), len(by_firm))])
+        if y[idx].sum() == 0:
+            continue
+        for m, p in preds.items():
+            draws[m].append((roc_auc_score(y[idx], p[idx]), log_loss(y[idx], p[idx])))
+    rows = []
+    ref = np.array(draws[reference])
+    for m in preds:
+        d = np.array(draws[m])
+        rows.append(
+            {
+                "model": m,
+                "auc_lo": float(np.quantile(d[:, 0], 0.05)),
+                "auc_hi": float(np.quantile(d[:, 0], 0.95)),
+                f"d_auc_vs_{reference}_lo": float(np.quantile(d[:, 0] - ref[:, 0], 0.05)),
+                f"d_auc_vs_{reference}_hi": float(np.quantile(d[:, 0] - ref[:, 0], 0.95)),
+                f"share_auc_above_{reference}": float(np.mean(d[:, 0] > ref[:, 0])),
+                f"share_log_loss_below_{reference}": float(np.mean(d[:, 1] < ref[:, 1])),
+            }
+        )
+    return pd.DataFrame(rows)
 
 
 def hinge_profile(df: pd.DataFrame, variable: str, grid: np.ndarray, side: str = "above") -> pd.DataFrame:

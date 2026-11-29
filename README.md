@@ -91,28 +91,31 @@ years of history leave 48,429 firm-years, 6,415 firms and 485 defaults from 2002
 ### Models
 
 Logit hazard models estimated on 2002-2011 and evaluated on 2012-2018 (16,571 firm-years, 171 defaults). Nonlinear
-terms are natural cubic splines with 4 degrees of freedom. Likelihood ratios compare nested models on the full sample;
-standard errors in the effect table are clustered by firm. A gradient-boosting classifier on the same variables is a
-flexible benchmark.
+terms are natural cubic splines with 4 degrees of freedom. Nested models are compared on the full sample with Wald
+tests on firm-clustered standard errors, because the firm-years of one firm are not independent (plain likelihood
+ratios are kept in `results/model_comparison.csv`); `results/nested_tests.csv` repeats the tests with year fixed
+effects. Out-of-sample intervals come from 500 firm-block bootstrap draws of the test years. Standard errors in the
+effect table are clustered by firm. A gradient-boosting classifier on the same variables is a flexible benchmark.
 
 ### Results
 
-| model | parameters | LR vs previous | log loss | AUC | Brier | defaults in top decile |
-|---|---|---|---|---|---|---|
-| ratio scorecard (Debt/EBITDA, current ratio) | 3 | | 0.0525 | 0.797 | 0.0101 | 33% |
-| linear levels | 7 | | 0.0442 | 0.895 | 0.0097 | 70% |
-| **splines on levels** | 15 | 127.8 (p < 0.001) | **0.0428** | **0.907** | 0.0095 | 71% |
-| + erosion | 18 | 9.3 (p = 0.025) | 0.0428 | 0.907 | 0.0095 | 71% |
-| + maturity | 21 | 19.3 (p < 0.001) | 0.0429 | 0.904 | 0.0095 | 71% |
-| + zombie | 22 | 1.8 (p = 0.18) | 0.0429 | 0.905 | 0.0095 | 72% |
-| gradient boosting | | | 0.0428 | 0.899 | 0.0094 | 68% |
+| model | parameters | Wald vs previous (firm-clustered) | log loss | AUC | AUC vs linear, 90% interval | Brier | defaults in top decile |
+|---|---|---|---|---|---|---|---|
+| ratio scorecard (Debt/EBITDA, current ratio) | 3 | | 0.0525 | 0.797 | -0.123 to -0.071 | 0.0101 | 33% |
+| linear levels | 7 | | 0.0442 | 0.895 | | 0.0097 | 70% |
+| **splines on levels** | 15 | 134.6 (p < 0.001) | **0.0428** | **0.907** | +0.003 to +0.021 | 0.0095 | 71% |
+| + erosion | 18 | 8.5 (p = 0.036) | 0.0428 | 0.907 | +0.003 to +0.021 | 0.0095 | 71% |
+| + maturity | 21 | 25.0 (p < 0.001) | 0.0429 | 0.904 | +0.000 to +0.019 | 0.0095 | 71% |
+| + zombie | 22 | 1.6 (p = 0.21) | 0.0429 | 0.905 | +0.001 to +0.020 | 0.0095 | 72% |
+| gradient boosting | | | 0.0428 | 0.899 | -0.015 to +0.024 | 0.0094 | 68% |
 
 ![Default probability against leverage and coverage](results/pd_curves.png)
 
 - **Static ratios are weak.** Debt/EBITDA and the current ratio reach an AUC of 0.80 and catch a third of the defaults
   in the riskiest decile. Market leverage and cash-flow coverage, even in a linear logit, catch 70%.
-- **Default risk is nonlinear.** Splines improve the likelihood by 64 points for 8 extra parameters and improve every
-  out-of-sample score. They match gradient boosting on log loss and beat it on AUC. The observed default rate is
+- **Default risk is nonlinear.** Splines improve the likelihood by 64 points for 8 extra parameters (firm-clustered
+  Wald 134.6, also with year fixed effects) and improve every out-of-sample score; the AUC gain over the linear model
+  stays positive in the firm-block bootstrap (90% interval +0.003 to +0.021), while that of gradient boosting does not. They match gradient boosting on log loss and beat it on AUC. The observed default rate is
   flat at 0.2-0.3% for market leverage up to 0.3 and then roughly doubles with every further 0.1: 0.9% at 0.5-0.6,
   2.7% at 0.7-0.8 and 10.3% above 0.9. For cash-flow coverage the rate is 2.4-2.6% when EBITDA covers less than 10% of
   liabilities and falls to 0.7% at 10-20% and 0.1% above 30%. Firms with deeply negative EBITDA default slightly less
@@ -123,7 +126,7 @@ flexible benchmark.
   coverage is a tail artifact: few firms and almost no defaults lie there.) The data show a smooth, convex acceleration, not a cliff. The default probability is
   convex in the balance sheet, so linear ratio cut-offs understate risk at the top and overstate it in the middle.
 - **Erosion adds little once the current state is known.** The three erosion variables are jointly significant at
-  5% in sample (LR 9.3) but individually insignificant with firm-clustered errors and add nothing out of sample. The
+  5% in sample (firm-clustered Wald 8.5, p = 0.036; 10.3, p = 0.016, with year fixed effects) but individually insignificant with firm-clustered errors and add nothing out of sample. The
   history of a firm is mostly already in its current leverage, coverage and market valuation, consistent with Shumway
   (2001) and Campbell, Hilscher and Szilagyi (2008).
 - **Short-term funding gaps matter, but only through the quick-funding gap.** A quick-funding gap larger by 10% of
@@ -214,7 +217,8 @@ Tested with Python 3.13, numpy 2.5, pandas 3.0, statsmodels 0.15, scikit-learn 1
   The maturity variables (current liabilities and quick assets) are coarse measures of rollover exposure.
 - The simulation is calibrated for illustration, not estimated. Its numbers show mechanisms, not predictions for any
   firm. The run probability and liquidity haircuts are reduced-form assumptions.
-- Firm-level clustering handles repeated observations of the same firm but not common shocks within a year.
+- Firm-level clustering handles repeated observations of the same firm. Common shocks within a year are checked with
+  year fixed effects, which leave every block test unchanged, but the out-of-sample models have no time effects.
 
 ## References
 
