@@ -26,6 +26,14 @@ scored on 2012-2018; a structural simulation of 20,000 paths over 40 quarters.
 | Simulation, leverage 0.6: 10-year PD at a short-term share of 0.4 / 0.5 / 0.6 | 1.2 % / 4.3 % / 10.7 % |
 | Equity value lost to default risk at leverage 0.6 / 0.8 / 0.9 | 0.9 % / 8.7 % / 19.2 % |
 
+![Default probability against leverage and coverage](results/pd_curves.png)
+
+*Observed default rates and fitted logits against market leverage and cash-flow coverage, with the estimated kink and its 90 % band.*
+
+![Structural simulation](results/simulation.png)
+
+*Structural simulation: 10-year default probability by cause and by short-term funding, and the equity value a no-default DCF overstates.*
+
 ## How it was done
 
 - **Data:** the public American bankruptcy dataset of Lombardo et al. (2022), 1999-2018. About 70 % of its cells had
@@ -40,20 +48,9 @@ scored on 2012-2018; a structural simulation of 20,000 paths over 40 quarters.
 
 ## More
 
-- [DETAILS.md](DETAILS.md): the analogies and the review of the original model, data repair, variables, every
-  result, the simulation tables, limitations and references
+- [DETAILS.md](DETAILS.md): how to install and run it, the analogies and the review of the original model, data
+  repair, variables, every result, the simulation tables, limitations and references
 - `results/summary.md`: the run's summary
-
-## Quick start
-
-```bash
-pip install -e .                       # or pip install -r requirements-lock.txt for the tested versions
-nlcredit download
-nlcredit empirical                     # hazard models and thresholds, about 9 minutes
-nlcredit simulate                      # structural simulation, about 1 minute
-nlcredit summary                       # results/summary.md
-pytest
-```
 
 ## Data and licence
 
